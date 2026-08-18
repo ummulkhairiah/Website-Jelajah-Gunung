@@ -1,0 +1,78 @@
+version: '3.8'
+
+services:
+  # 1. MongoDB Service
+  mongodb:
+    image: mongo:6.0
+    container_name: jg_mongodb
+    restart: always
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+
+  # 2. MinIO Object Storage Service
+  minio:
+    image: minio/minio:latest
+    container_name: jg_minio
+    restart: always
+    ports:
+      - "9000:9000"       # API port
+      - "9001:9001"       # Console port
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
+
+  # 3. Backend Express API Service
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: jg_backend
+    restart: always
+    depends_on:
+      - mongodb
+      - minio
+    ports:
+      - "5000:5000"
+    environment:
+      - PORT=5000
+      - MONGODB_URI=mongodb://mongodb:27017/jelajah-gunung
+      - JWT_SECRET=jelajah-gunung-secret
+      - ADMIN_NAME=Administrator
+      - ADMIN_EMAIL=admin@jelajahgunung.local
+      - ADMIN_PASSWORD=Apapaswordnya?
+      - MINIO_ENDPOINT=minio
+      - MINIO_EXTERNAL_ENDPOINT=localhost
+      - MINIO_PORT=9000
+      - MINIO_USE_SSL=false
+      - MINIO_ACCESS_KEY=minioadmin
+      - MINIO_SECRET_KEY=minioadmin
+      - MINIO_BUCKET_NAME=mountain-images
+      - OLLAMA_URL=https://ollama.if.unismuh.ac.id/api/generate
+      - RUNNING_IN_DOCKER=true
+    volumes:
+      - /app/node_modules
+
+  # 4. Frontend Next.js Service
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: jg_frontend
+    restart: always
+    depends_on:
+      - backend
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:5000/api
+
+volumes:
+  mongodb_data:
+    driver: local
+  minio_data:
+    driver: local
